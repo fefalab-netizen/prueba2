@@ -2825,7 +2825,8 @@ var GAME = window.GAME = (function () {
     neem:       { n: 'Spray de neem',       p: 4, d: 'Toca la pantalla: elimina los bichos alrededor.' },
     trampas:    { n: 'Trampas adhesivas',   p: 4, d: 'Atrapan mosquitos durante 20 s.' },
     regadera:   { n: 'Regadera autom\u00e1tica', p: 4, d: 'Toca una planta: su agua queda en verde toda la oleada.' },
-    mariquitas: { n: 'Mariquitas',          p: 4, d: 'Se comen pulgones y \u00e1caros durante 15 s.' }
+    mariquitas: { n: 'Mariquitas',          p: 4, d: 'Se comen pulgones y \u00e1caros durante 15 s.' },
+    lastchance:{ n: 'Last Chance',         p: 5, d: 'Toca una planta: recupera 20% de salud.' }
   };
   var UPS = {
     luz:     { n: 'Mejor luz',          c: [12, 24, 40], d: '+8% de gramos por cosecha (por nivel).' },
@@ -2833,7 +2834,8 @@ var GAME = window.GAME = (function () {
     estante: { n: 'Estante grande',     c: [8, 16, 28],  d: '+1 lugar para frascos (empiezas con 3).' },
     boveda:  { n: 'B\u00f3veda de humedad', c: [8, 16, 28], d: 'Los frascos se humedecen 15% m\u00e1s lento (por nivel).' },
     maceta:  { n: 'Maceta grande',      c: [10, 20, 34], d: 'El agua dura 12% m\u00e1s (por nivel).' },
-    secadero:{ n: 'Secadero extra',     c: [14, 28],     d: '+1 secadero (máx. 2 extra). Aparecen al lado del original.' }
+    secadero:{ n: 'Secadero extra',     c: [14, 28],     d: '+1 secadero (máx. 2 extra). Aparecen al lado del original.' },
+    clima:   { n: 'Clima controlado',   c: [10, 20, 32], d: 'Fan y deshumidificador 15% más lentos (por nivel).' }
   };
   var TOOLMAX = 3, CURE = 2;
   /* Drying rack (secadero): 2 waves. Two meters (mini fan, deshumidificador) work like the jar burp meter: tap in the green zone (70-90).
@@ -3412,8 +3414,9 @@ var GAME = window.GAME = (function () {
     if (tipT > 0) { tipT -= dt; if (tipT <= 0) { tipEl.classList.remove('show'); setTimeout(nextTip, 400); } }
   }
   function dryTick(dt) {
-    if (dry.fanRate == null) dry.fanRate = DRY_FAN * (1 + Math.random() * 0.9);
-    if (dry.dhRate == null) dry.dhRate = DRY_DH * (1 + Math.random() * 0.9);
+    var slow = 1 - 0.15 * (UL('clima') || 0);
+    if (dry.fanRate == null) dry.fanRate = DRY_FAN * (1 + Math.random() * 0.9) * slow;
+    if (dry.dhRate == null) dry.dhRate = DRY_DH * (1 + Math.random() * 0.9) * slow;
     dry.fan = Math.min(100, dry.fan + dry.fanRate * dt); dry.dh = Math.min(100, dry.dh + dry.dhRate * dt);
     if (dry.fan >= 100 || dry.dh >= 100) {
       dry.dq = Math.max(DRY_MIN, dry.dq - 2 * dt * ((dry.fan >= 100 ? 1 : 0) + (dry.dh >= 100 ? 1 : 0)));
@@ -3429,8 +3432,9 @@ var GAME = window.GAME = (function () {
       else if (h < 90) { score += 40; dry.dq += 2; dry.good++; msg = '\u00a1' + nm + ' justo! +40'; col = '#c4f02e'; }
       else { dry.dq -= 3; dry.late++; msg = 'Tarde: secado \u2212'; col = '#e8483b'; }
       dry.dq = clamp(dry.dq, DRY_MIN, DRY_MAX); dry[which] = 20; dry.moldT = 0;
-      if (which === 'fan') dry.fanRate = DRY_FAN * (1 + Math.random() * 0.9);
-      else dry.dhRate = DRY_DH * (1 + Math.random() * 0.9);
+      var slow = 1 - 0.15 * (UL('clima') || 0);
+      if (which === 'fan') dry.fanRate = DRY_FAN * (1 + Math.random() * 0.9) * slow;
+      else dry.dhRate = DRY_DH * (1 + Math.random() * 0.9) * slow;
       if (!calm()) for (var i = 0; i < 9; i++) parts.push({ x: pt[0] + rnd(-12, 12), y: pt[1] - 22, vx: rnd(-30, 30), vy: rnd(-70, -25), g: -8, t: 0, life: rnd(0.5, 0.9), c: h >= 90 ? 'rgba(200,210,170,.8)' : 'rgba(255,255,255,.85)', z: rnd(3, 6), puff: 1 });
     }
     dry.tapT = { w: which, t: 0.35 };
@@ -3543,7 +3547,7 @@ var GAME = window.GAME = (function () {
   function consume(t) { inv[t]--; if (inv[t] <= 0) delete inv[t]; saveProgress(); renderTray(); }
   function useTool(t) {
     if (!(inv[t] > 0) || paused || !(st === 'play' || st === 'intro')) return false;
-    if (t === 'neem' || t === 'regadera') {
+    if (t === 'neem' || t === 'regadera' || t === 'lastchance') {
       armed = armed === t ? null : t; renderTray();
       kick(); return true;
     }
@@ -3565,6 +3569,10 @@ var GAME = window.GAME = (function () {
       var a2 = alivePlants(); if (!a2.length) { renderTray(); return; }
       a2.sort(function (p, q) { return Math.abs(p.x - x) - Math.abs(q.x - x); }); var pl = a2[0];
       pl.autoW = true; if (pl.water < 22) pl.water = 42; pop(pl.x, ptop(pl) - 8, 'Riego autom\u00e1tico: toda la oleada', '#49a7ff', 13);
+    } else if (t === 'lastchance') {
+      var a3 = alivePlants(); if (!a3.length) { renderTray(); return; }
+      a3.sort(function (p, q) { return Math.abs(p.x - x) - Math.abs(q.x - x); }); var pl = a3[0];
+      pl.hp = Math.min(100, pl.hp + 20); pl.flashT = 0.4; pop(pl.x, ptop(pl) - 8, 'Last Chance +20%', '#c4f02e', 14);
     }
     consume(t);
   }
