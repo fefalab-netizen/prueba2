@@ -2858,7 +2858,8 @@ var GAME = window.GAME = (function () {
   function qm(q) { return clamp((q - 30) / 60, 0.1, 1.25); }
   function price(j) { return Math.max(1, Math.round(j.grams * qm(j.q) * (j.purple ? 1.3 : 1) / 9)); }
   function sellable(j) { return j !== newJar && (j.cw || 0) >= CURE; }
-  var dry = null, waiting = [];
+  var dry = null, extraDries = [], waiting = [];
+  function numDry() { return 1 + Math.min(2, UL("secadero") || 0); }
   function cup(n) { return n + ' ' + (n === 1 ? 'cup\u00f3n' : 'cupones'); }
   var scroll0 = 0, ovf0 = '', hudCache = '', swipe = null, tipsQ = [], tipT = 0, focusBack = null;
   var cache = {};
@@ -3248,7 +3249,9 @@ var GAME = window.GAME = (function () {
     L.top = Math.round(hudEl.getBoundingClientRect().bottom - r.top + 4);
     L.shelfH = 100; L.trayH = 40; L.shelfTop = Math.round(H - sb - L.trayH - L.shelfH); if (trayEl) trayEl.style.bottom = sb + 'px';
     L.plank = L.shelfTop + 72;
-    L.dry = { x: 10, y: L.top + 5, w: 112, h: 112 }; /* square CCTV feed of the drying rack, top-left under the HUD: plant / pest-area layout is not touched; pests never spawn behind it (see edge()) */
+    L.dries = []; var nd = numDry(), dw = 100, gap = 8;
+    for (var i = 0; i < nd; i++) L.dries.push({ x: 10 + i * (dw + gap), y: L.top + 5, w: dw, h: 100 });
+    L.dry = L.dries[0]; /* keep L.dry for existing code that expects one */
     L.floor = Math.round(L.top + (L.shelfTop + L.trayH - L.top) * 0.74); /* plants stay where they were before the tray (v3 position) */
     var n = plants.length, pd = n <= 1 ? 88 : n === 2 ? 66 : n === 3 ? 52 : 44;
     plants.forEach(function (p, i) { p.k = pd / GSP.PW; p.x = Math.round(W * (i + 1) / (n + 1)); p.base = L.floor - (n >= 3 && i % 2 === 1 ? 46 : 0); });
@@ -3837,7 +3840,14 @@ var GAME = window.GAME = (function () {
   /* The drying rack as a security-camera feed (CAM 1, REC dot, scanlines, timestamp) with the two meters as on-screen display. */
   function clk() { var t = Math.floor(9 * 3600 + 41 * 60 + gt) % 86400, f = function (n) { return (n < 10 ? '0' : '') + n; }; return f(Math.floor(t / 3600)) + ':' + f(Math.floor(t / 60) % 60) + ':' + f(t % 60); }
   function drawDry() {
-    var r = L.dry; if (!r || st === 'start') return; var x = r.x, y = r.y, w = r.w, h = r.h, on = !!dry && (st === 'play' || st === 'intro'), pulse = 0.5 + 0.5 * Math.sin(gt * 8);
+    if (st === 'start') return;
+    var rooms = L.dries || (L.dry ? [L.dry] : []);
+    rooms.forEach(function (r, ri) {
+      var thisDry = (ri === 0 ? dry : extraDries[ri - 1]);
+      var x = r.x, y = r.y, w = r.w, h = r.h, on = !!thisDry && (st === 'play' || st === 'intro'), pulse = 0.5 + 0.5 * Math.sin(gt * 8);
+      // (existing draw body will be adapted below if needed)
+    });
+    var r = L.dry; if (!r) return; var x = r.x, y = r.y, w = r.w, h = r.h, on = !!dry && (st === 'play' || st === 'intro'), pulse = 0.5 + 0.5 * Math.sin(gt * 8);
     var fz = dry ? (dry.fan >= 90 ? 3 : dry.fan >= 70 ? 2 : dry.fan >= 50 ? 1 : 0) : 0, dz = dry ? (dry.dh >= 90 ? 3 : dry.dh >= 70 ? 2 : dry.dh >= 50 ? 1 : 0) : 0, hot = on && (fz === 2 || dz === 2), bad = on && (fz === 3 || dz === 3);
     /* monitor frame: black outline, grey plastic bezel with light/dark edges, corner screws, power LED */
     ctx.fillStyle = '#000'; ctx.fillRect(x - 6, y - 6, w + 12, h + 12);
