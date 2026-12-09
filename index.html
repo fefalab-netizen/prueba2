@@ -2953,7 +2953,7 @@ var GAME = window.GAME = (function () {
       root.addEventListener(t, function (e) { e.stopPropagation(); }, { passive: true });
     });
     root.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-g]'); if (!b) return; var g = b.getAttribute('data-g');
+      var b = e.target.closest('[data-g]'); if (!b) return; playSfx('menu'); var g = b.getAttribute('data-g');
       if (g === 'exit') close(); else if (g === 'pause') setPause(!paused); else if (g === 'resume') setPause(false);
       else if (g === 'new') { LS.del(K.save); newGame(); } else if (g === 'cont') contGame(); else if (g === 'next') startLevel(level + 1);
       else if (g === 'diff') { setDiff(b.getAttribute('data-d')); showStart(); var nb = cardEl.querySelector('[data-d=' + diff + ']'); if (nb) nb.focus(); }
@@ -3023,11 +3023,24 @@ var GAME = window.GAME = (function () {
   function live() { return st === 'intro' || st === 'play' || st === 'clear' || st === 'harvest'; }
   /* ---- game flow ---- */
   
-  var sfx = {};
-  function loadSfx(name, url) { var a = new Audio(url); a.preload = 'auto'; sfx[name] = a; }
-  function playSfx(name) { var a = sfx[name]; if (!a) return; a.currentTime = 0; a.play().catch(function(){}); }
+  var sfx = {}, sfxPool = {};
+  function loadSfx(name, url) {
+    var a = new Audio(url); a.preload = 'auto'; a.load();
+    sfx[name] = a; sfxPool[name] = [a];
+  }
+  function playSfx(name) {
+    var base = sfx[name]; if (!base) return;
+    var a = null, pool = sfxPool[name];
+    for (var i = 0; i < pool.length; i++) { if (pool[i].paused || pool[i].ended) { a = pool[i]; break; } }
+    if (!a) { a = base.cloneNode(); a.preload = 'auto'; pool.push(a); if (pool.length > 6) pool.shift(); }
+    a.currentTime = 0; a.volume = 0.7;
+    var p = a.play(); if (p) p.catch(function(){});
+  }
   loadSfx('menu', 'sounds/menu.wav');
   loadSfx('purchase', 'sounds/purchase.wav');
+  loadSfx('splat1', 'sounds/squishpop.mp3');
+  loadSfx('splat3', 'sounds/splat3.mp3');
+  loadSfx('splat4', 'sounds/squish.mp3');
 
 function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; coins = 0; inv = {}; up = {}; armed = null; markSeen('intro'); startLevel(1); }
   function contGame() {
@@ -3681,6 +3694,8 @@ function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; 
     pop(j.x, L.plank - 74, msg, col, 13);
   }
   function squish(p, tool) {
+    var splatMap = { mite: 'splat1', gnat: 'splat3', aphid: 'splat4', mildew: 'splat3', whitefly: 'splat1', worm: 'splat4' };
+    playSfx(splatMap[p.type] || 'splat1');
     gone(p); kills++; levelKills++; waveKills++;
     if (tool) combo = 1; else if (gt - comboT < 0.9) combo = Math.min(5, combo + 1); else combo = 1; if (!tool) comboT = gt;
     var T = TYPES[p.type], pts = T.pts * combo; score += pts;
