@@ -2832,7 +2832,8 @@ var GAME = window.GAME = (function () {
     vent:    { n: 'Ventilador',         c: [10, 20, 34], d: 'Mosquitos y moho 12% m\u00e1s lentos (por nivel).' },
     estante: { n: 'Estante grande',     c: [8, 16, 28],  d: '+1 lugar para frascos (empiezas con 3).' },
     boveda:  { n: 'B\u00f3veda de humedad', c: [8, 16, 28], d: 'Los frascos se humedecen 15% m\u00e1s lento (por nivel).' },
-    maceta:  { n: 'Maceta grande',      c: [10, 20, 34], d: 'El agua dura 12% m\u00e1s (por nivel).' }
+    maceta:  { n: 'Maceta grande',      c: [10, 20, 34], d: 'El agua dura 12% m\u00e1s (por nivel).' },
+    secadero:{ n: 'Secadero extra',     c: [14, 28],     d: '+1 secadero (máx. 2 extra). Aparecen al lado del original.' }
   };
   var TOOLMAX = 3, CURE = 2;
   /* Drying rack (secadero): 2 waves. Two meters (mini fan, deshumidificador) work like the jar burp meter: tap in the green zone (70-90).
@@ -3408,7 +3409,9 @@ var GAME = window.GAME = (function () {
     if (tipT > 0) { tipT -= dt; if (tipT <= 0) { tipEl.classList.remove('show'); setTimeout(nextTip, 400); } }
   }
   function dryTick(dt) {
-    dry.fan = Math.min(100, dry.fan + DRY_FAN * dt); dry.dh = Math.min(100, dry.dh + DRY_DH * dt);
+    if (dry.fanRate == null) dry.fanRate = DRY_FAN * (1 + Math.random() * 0.9);
+    if (dry.dhRate == null) dry.dhRate = DRY_DH * (1 + Math.random() * 0.9);
+    dry.fan = Math.min(100, dry.fan + dry.fanRate * dt); dry.dh = Math.min(100, dry.dh + dry.dhRate * dt);
     if (dry.fan >= 100 || dry.dh >= 100) {
       dry.dq = Math.max(DRY_MIN, dry.dq - 2 * dt * ((dry.fan >= 100 ? 1 : 0) + (dry.dh >= 100 ? 1 : 0)));
       dry.moldT += dt; if (dry.moldT > 1.5) { dry.moldT = 0; var q = dryPts(); pop(L.dry.x + L.dry.w / 2 + 40, L.dry.y + L.dry.h + 20, dry.fan >= 100 ? '\u00a1Fan sin tocar!' : '\u00a1Deshum. sin tocar!', '#ff5a4a', 12); }
@@ -3423,6 +3426,8 @@ var GAME = window.GAME = (function () {
       else if (h < 90) { score += 40; dry.dq += 2; dry.good++; msg = '\u00a1' + nm + ' justo! +40'; col = '#c4f02e'; }
       else { dry.dq -= 3; dry.late++; msg = 'Tarde: secado \u2212'; col = '#e8483b'; }
       dry.dq = clamp(dry.dq, DRY_MIN, DRY_MAX); dry[which] = 20; dry.moldT = 0;
+      if (which === 'fan') dry.fanRate = DRY_FAN * (1 + Math.random() * 0.9);
+      else dry.dhRate = DRY_DH * (1 + Math.random() * 0.9);
       if (!calm()) for (var i = 0; i < 9; i++) parts.push({ x: pt[0] + rnd(-12, 12), y: pt[1] - 22, vx: rnd(-30, 30), vy: rnd(-70, -25), g: -8, t: 0, life: rnd(0.5, 0.9), c: h >= 90 ? 'rgba(200,210,170,.8)' : 'rgba(255,255,255,.85)', z: rnd(3, 6), puff: 1 });
     }
     dry.tapT = { w: which, t: 0.35 };
