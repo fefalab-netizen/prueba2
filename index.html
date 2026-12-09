@@ -3004,7 +3004,7 @@ var GAME = window.GAME = (function () {
       '</div><p class="gm-dnote">' + DIFFS[diff].note + '</p>';
   }
   function coinH(n) { return '<span class="gm-tk" aria-hidden="true"></span><b>' + n + '</b> ' + (n === 1 ? 'cup\u00f3n de mejora' : 'cupones de mejora'); }
-  function showStart() {
+  function showStart() { playSfx('menu'); 
     var s = loadSave(), first = !seen('intro');
     card('<div class="gm-logo"><img alt="" src="' + icon() + '"></div><h2>Plagas en la carpa</h2>' +
       (first ? '<ul class="gm-how"><li>Toca los bichos antes de que lleguen a tus plantas.</li><li>Cada oleada superada, la planta crece. Al final, \u00a1cosecha!</li><li>Los cogollos van a frascos: \u00e1brelos (burp) en verde. Se secan 2 oleadas, se curan otras 2 y los entregas al Club por cupones.</li></ul>' : '<p class="gm-sub">Defiende la carpa, cosecha y cura tus frascos.</p>') +
@@ -3022,7 +3022,14 @@ var GAME = window.GAME = (function () {
   }
   function live() { return st === 'intro' || st === 'play' || st === 'clear' || st === 'harvest'; }
   /* ---- game flow ---- */
-  function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; coins = 0; inv = {}; up = {}; armed = null; markSeen('intro'); startLevel(1); }
+  
+  var sfx = {};
+  function loadSfx(name, url) { var a = new Audio(url); a.preload = 'auto'; sfx[name] = a; }
+  function playSfx(name) { var a = sfx[name]; if (!a) return; a.currentTime = 0; a.play().catch(function(){}); }
+  loadSfx('menu', 'sounds/menu.wav');
+  loadSfx('purchase', 'sounds/purchase.wav');
+
+function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; coins = 0; inv = {}; up = {}; armed = null; markSeen('intro'); startLevel(1); }
   function contGame() {
     var s = loadSave(); if (!s) return newGame();
     score = s.score || 0; kills = 0; markSeen('intro'); coins = s.coins || 0; inv = s.inv || {}; up = s.up || {}; armed = null;
@@ -3201,7 +3208,7 @@ var GAME = window.GAME = (function () {
     var T = TOOLS[t]; if (!T) return false;
     if ((inv[t] || 0) >= TOOLMAX) { clubMsg = 'Puedes llevar como m\u00e1ximo ' + TOOLMAX + '.'; return false; }
     if (coins < T.p) { clubMsg = 'Te faltan ' + cup(T.p - coins) + ' para ' + T.n + '.'; return false; }
-    coins -= T.p; inv[t] = (inv[t] || 0) + 1; clubMsg = 'Compraste ' + T.n + '.'; saveProgress(); renderTray(); return true;
+    coins -= T.p; inv[t] = (inv[t] || 0) + 1; playSfx('purchase'); clubMsg = 'Compraste ' + T.n + '.'; saveProgress(); renderTray(); return true;
   }
   function buyUp(k) {
     var u = UPS[k], lv = UL(k); if (!u) return false;
