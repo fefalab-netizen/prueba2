@@ -3461,10 +3461,25 @@ function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; 
     pop(pt[0] + 36, r.y + r.h + 20, msg, col, 12); return true;
   }
   function finishDry(info) {
-    var j = mkJar({ strain: dry.strain, purple: dry.purple, nugs: Math.min(JAR_CAP, dry.nugs), grams: dry.grams, q: clamp(Math.round(dry.q + dry.dq), 0, 100), hum: 30, age: 0 });
-    j.dq = Math.round(dry.dq * 10) / 10; j.baseQ = dry.q; j.cw = 0; j.cb = 0; j.bob = 0.4;
-    if (jars.length >= maxJ()) { var oj = jars.filter(sellable)[0]; if (oj) quickSell(oj); else bankJar(jars[0]); }
-    jars.push(j); placeJars(); info.dried = { strain: j.strain, q: j.q, base: j.baseQ, dq: j.dq, purple: j.purple, good: dry.good, late: dry.late, early: dry.early }; 
+    var nugsToAdd = dry.nugs || 0, gramsToAdd = dry.grams || 0, qAdd = clamp(Math.round(dry.q + dry.dq), 0, 100);
+    var target = jars.filter(function (j) { return j.purple === !!dry.purple && (j.nugs || 0) < JAR_CAP; })[0];
+    if (target) {
+      var can = JAR_CAP - (target.nugs || 0);
+      var add = Math.min(can, nugsToAdd);
+      target.nugs = (target.nugs || 0) + add;
+      target.grams = Math.round(((target.grams || 0) + gramsToAdd * (add / Math.max(1, nugsToAdd))) * 10) / 10;
+      target.q = Math.round((target.q * (target.nugs - add) + qAdd * add) / target.nugs);
+      target.cw = 0; target.cb = 0; target.bob = 0.4;
+      nugsToAdd -= add;
+      info.dried = { strain: target.strain, q: target.q, purple: target.purple, filled: true };
+    }
+    if (nugsToAdd > 0) {
+      var j = mkJar({ strain: dry.strain, purple: dry.purple, nugs: Math.min(JAR_CAP, nugsToAdd), grams: gramsToAdd, q: qAdd, hum: 30, age: 0 });
+      j.cw = 0; j.cb = 0; j.bob = 0.4;
+      if (jars.length >= maxJ()) { var oj = jars.filter(sellable)[0]; if (oj) quickSell(oj); else bankJar(jars[0]); }
+      jars.push(j); placeJars();
+      info.dried = { strain: j.strain, q: j.q, purple: j.purple, filled: false };
+    }
     dry = null;
     // move waiting nugs into dry if space, apply losses
     waiting.forEach(function (w) { w.waves++; w.q = Math.max(40, w.q - 4); w.g *= 0.92; });
