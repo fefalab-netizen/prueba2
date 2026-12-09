@@ -2806,7 +2806,9 @@ var GAME = window.GAME = (function () {
     mite:   { spr: 'mite',   speed: 58, dps: 3, hit: 2.5,   pts: 15, col: ['#e8483b', '#9b2335', '#ffffff'] },
     gnat:   { spr: 'gnat',   speed: 66, dps: 2, hit: 1.5, pts: 12, fly: true, col: ['#1b1530', '#bff4ff', '#8a8f99'] },
     aphid:  { spr: 'aphid',  speed: 20, dps: 2, hit: 1.5, pts: 10, col: ['#a6e36b', '#5bbf3a', '#2f7d22'] },
-    mildew: { spr: 'mildew', speed: 0,  dps: 1.6, hit: 2, pts: 20, col: ['#ffffff', '#d8dde6', '#a9b39a'] }
+    mildew: { spr: 'mildew', speed: 0,  dps: 1.6, hit: 2, pts: 20, col: ['#ffffff', '#d8dde6', '#a9b39a'] },
+    whitefly: { spr: 'whitefly', speed: 48, dps: 1.8, hit: 1.2, pts: 12, fly: true, col: ['#f0f0e8', '#d0d8e0', '#a0b0c0'] },
+    worm: { spr: 'caterpillar', speed: 14, dps: 2.8, hit: 3, pts: 18, col: ['#6b8e23', '#4a6b1a', '#8b5a2b'] }
   };
   var STRAINS = ['Gelato', 'Blue Dream', 'Mimosa', 'Wedding Cake', 'Zkittlez', 'Purple Punch', 'Gorilla Glue', 'Sour Diesel', 'Lemon Haze', 'Runtz'];
   var PURPLES = ['Granddaddy Purple', 'Grape Ape', 'Purple Haze', 'Purple Punch'];
@@ -2835,7 +2837,7 @@ var GAME = window.GAME = (function () {
   var TOOLMAX = 3, CURE = 2;
   /* Drying rack (secadero): 2 waves. Two meters (mini fan, deshumidificador) work like the jar burp meter: tap in the green zone (70-90).
      good +2, ok (50-70) +0.8, too early (<50) -1 and no reset, late (>=90) -3, a meter left at 100 costs 2/s. Total drying delta is kept in -30..+10 and is added to the batch quality. */
-  var DRYW = 2, DRY_FAN = 3.0, DRY_DH = 2.4, DRY_MIN = -30, DRY_MAX = 10;
+  var DRYW = 2, DRY_FAN = 3.0, DRY_DH = 2.4, DRY_MIN = -30, DRY_MAX = 10, DRY_CAP = 8, JAR_CAP = 12;
   var dbg = { feed: 0.35, manual: false, quiet: false, legacy: false, dmg: 1, strains: null };
   var DROP = ['................', '.......kk.......', '......kcuk......', '......kcuk......', '.....kcuuuk.....', '.....kcuuuk.....', '....kcuuuuuk....', '....kcuuuuuk....', '...kcuuuuuuUk...', '...kcuuuuuuUk...', '...kuuuuuuUUk...', '...kuuuuuuUUk...', '....kuuuuUUk....', '.....kUUUUk.....', '......kkkk......', '................'];
   var root, cv, ctx, hudEl, cardEl, bannerEl, tipEl, probe, W = 0, H = 0, DPR = 1, bg = null, L = {};
@@ -2855,7 +2857,7 @@ var GAME = window.GAME = (function () {
   function qm(q) { return clamp((q - 30) / 60, 0.1, 1.25); }
   function price(j) { return Math.max(1, Math.round(j.grams * qm(j.q) * (j.purple ? 1.3 : 1) / 9)); }
   function sellable(j) { return j !== newJar && (j.cw || 0) >= CURE; }
-  var dry = null;
+  var dry = null, waiting = [];
   function cup(n) { return n + ' ' + (n === 1 ? 'cup\u00f3n' : 'cupones'); }
   var scroll0 = 0, ovf0 = '', hudCache = '', swipe = null, tipsQ = [], tipT = 0, focusBack = null;
   var cache = {};
@@ -3016,7 +3018,7 @@ var GAME = window.GAME = (function () {
   }
   function live() { return st === 'intro' || st === 'play' || st === 'clear' || st === 'harvest'; }
   /* ---- game flow ---- */
-  function newGame() { score = 0; kills = 0; jars = []; dry = null; coins = 0; inv = {}; up = {}; armed = null; markSeen('intro'); startLevel(1); }
+  function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; coins = 0; inv = {}; up = {}; armed = null; markSeen('intro'); startLevel(1); }
   function contGame() {
     var s = loadSave(); if (!s) return newGame();
     score = s.score || 0; kills = 0; markSeen('intro'); coins = s.coins || 0; inv = s.inv || {}; up = s.up || {}; armed = null;
@@ -3320,7 +3322,9 @@ var GAME = window.GAME = (function () {
     var pool = ['mite', 'mite', 'aphid'];
     if (level > 1 || wave >= 2) pool.push('gnat', 'gnat');
     if (level > 1 || wave >= 3) pool.push('mildew');
-    if (level >= 3) pool.push('mite', 'mildew');
+    if (level >= 2 || wave >= 2) pool.push('whitefly');
+    if (level >= 2 || wave >= 4) pool.push('worm');
+    if (level >= 3) pool.push('mite', 'mildew', 'worm');
     return pool[Math.floor(Math.random() * pool.length)];
   }
   function edge(type) {
@@ -3425,10 +3429,20 @@ var GAME = window.GAME = (function () {
     pop(pt[0] + 36, r.y + r.h + 20, msg, col, 12); return true;
   }
   function finishDry(info) {
-    var j = mkJar({ strain: dry.strain, purple: dry.purple, nugs: dry.nugs, grams: dry.grams, q: clamp(Math.round(dry.q + dry.dq), 0, 100), hum: 30, age: 0 });
+    var j = mkJar({ strain: dry.strain, purple: dry.purple, nugs: Math.min(JAR_CAP, dry.nugs), grams: dry.grams, q: clamp(Math.round(dry.q + dry.dq), 0, 100), hum: 30, age: 0 });
     j.dq = Math.round(dry.dq * 10) / 10; j.baseQ = dry.q; j.cw = 0; j.cb = 0; j.bob = 0.4;
     if (jars.length >= maxJ()) { var oj = jars.filter(sellable)[0]; if (oj) quickSell(oj); else bankJar(jars[0]); }
-    jars.push(j); placeJars(); info.dried = { strain: j.strain, q: j.q, base: j.baseQ, dq: j.dq, purple: j.purple, good: dry.good, late: dry.late, early: dry.early }; dry = null;
+    jars.push(j); placeJars(); info.dried = { strain: j.strain, q: j.q, base: j.baseQ, dq: j.dq, purple: j.purple, good: dry.good, late: dry.late, early: dry.early }; 
+    dry = null;
+    // move waiting nugs into dry if space, apply losses
+    waiting.forEach(function (w) { w.waves++; w.q = Math.max(40, w.q - 4); w.g *= 0.92; });
+    var moved = 0;
+    while (waiting.length && moved < DRY_CAP) {
+      var w = waiting.shift();
+      if (!dry) dry = mkDry({ q: w.q, nugs: 0, grams: 0, purple: w.pur });
+      if (w.pur !== !!dry.purple && dry.nugs) { waiting.unshift(w); break; }
+      dry.purple = w.pur; dry.qs = (dry.qs || 0) + w.q; dry.qn = (dry.qn || 0) + 1; dry.q = Math.round(dry.qs / dry.qn); dry.nugs++; dry.grams = (dry.grams || 0) + w.g; moved++;
+    }
   }
   function jarRate(j) { return 3.2 * Math.pow(0.85, j.age) * (1 - 0.15 * UL('boveda')); }
   function stepPest(p, dt) {
@@ -3606,10 +3620,19 @@ var GAME = window.GAME = (function () {
   }
   function cut(p) {
     p.harvested = true; p.cutT = 0;
-    if (!dry) { dry = mkDry({ q: 0, nugs: 0, grams: 0, purple: p.strain === 'C' }); dry.qs = 0; dry.qn = 0; dry.bob = 0.4; dry.nugs = 0; }
-    var n = Math.round(3 + 9 * p.hp / 100), j = dry, pur = p.strain === 'C'; if (pur) j.purple = true;
-    j.qs += Math.min(100, 40 + 0.45 * p.hp + (pur ? 4 : 0) + UL('luz')) * n; j.qn += n; j.q = Math.round(j.qs / j.qn);
-    for (var i = 0; i < n; i++) nugs.push({ x0: p.x + rnd(-0.18, 0.18) * FM(p).w * p.k, y0: p.base - rnd(0.45, 0.8) * ht(p), tgt: j, pur: pur, tx: L.dry.x + L.dry.w / 2 + rnd(-24, 24), ty: L.dry.y + 30, t: 0, delay: 0.25 + i * 0.07, g: rnd(2.6, 4.2) * (0.6 + 0.4 * p.hp / 100) * (pur ? 1.35 : 1) * (1 + 0.08 * UL('luz')), r: rnd(-1, 1) });
+    var n = Math.round(3 + 9 * p.hp / 100), pur = p.strain === 'C';
+    var baseQ = Math.min(100, 40 + 0.45 * p.hp + (pur ? 4 : 0) + UL('luz'));
+    var gPer = (2.6 + Math.random() * 1.6) * (0.6 + 0.4 * p.hp / 100) * (pur ? 1.35 : 1) * (1 + 0.08 * UL('luz'));
+    var room = dry ? (dry.nugs || 0) : 0;
+    var can = Math.max(0, DRY_CAP - room);
+    var toDry = Math.min(n, can), toWait = n - toDry;
+    if (toDry && !dry) { dry = mkDry({ q: baseQ, nugs: 0, grams: 0, purple: pur }); dry.qs = 0; dry.qn = 0; dry.bob = 0.4; }
+    if (toDry && dry) {
+      if (pur !== !!dry.purple && dry.nugs) { toWait += toDry; toDry = 0; }
+      else { dry.purple = pur; dry.qs += baseQ * toDry; dry.qn += toDry; dry.q = Math.round(dry.qs / Math.max(1, dry.qn)); dry.nugs = (dry.nugs || 0) + toDry; }
+    }
+    for (var i = 0; i < toDry; i++) nugs.push({ x0: p.x + rnd(-0.18, 0.18) * FM(p).w * p.k, y0: p.base - rnd(0.45, 0.8) * ht(p), tgt: dry, pur: pur, tx: L.dry.x + L.dry.w / 2 + rnd(-24, 24), ty: L.dry.y + 30, t: 0, delay: 0.25 + i * 0.07, g: gPer, r: rnd(-1, 1) });
+    for (var i = 0; i < toWait; i++) waiting.push({ pur: pur, q: baseQ, g: gPer * 0.85, waves: 0 });
     phaseT = 0.9;
     for (var k = 0; k < 10; k++) parts.push({ x: p.x + rnd(-0.2, 0.2) * FM(p).w * p.k, y: pty(p) - 0.2 * ht(p), vx: rnd(-90, 90), vy: rnd(-90, 10), g: 260, t: 0, life: 0.6, c: k % 2 ? '#5bbf3a' : '#a6e36b', z: 3 });
     pop(p.x, ptop(p) - 4, '\u00a1Corte! ' + n + ' cogollos', '#fff3a0', 15);
@@ -3943,7 +3966,7 @@ var GAME = window.GAME = (function () {
       setGrow: function (g) { plants.forEach(function (p) { p.fr = frameAt(g); p.prev = p.fr; p.fadeT = 0; p.stage = stageOf(p.fr); }); render(); },
       strains: function (a) { dbg.strains = a; }, feed: function (v) { dbg.feed = v; }, addLeaf: function (i, c) { return !!addLeaf(plants[i], c); }, setPhBad: function (i, v) { if (plants[i]) plants[i].phBad = !!v; },
       pestAtPlant: function (t, i) { var pl = plants[i || 0], q = plantPt(pl, 0); return !!addPest(t, q[0], q[1], pl, 0); },
-      goLevel: function (n) { score = 0; jars = []; dry = null; startLevel(n); },
+      goLevel: function (n) { score = 0; jars = []; dry = null; waiting = []; startLevel(n); },
       tapAt: function (x, y) { handleTap(x, y); }, tapTool: function (t) { var b = trayEl.querySelector('[data-t=' + t + ']'); if (b) b.click(); return !!b; }, render: function () { render(); },
       tuning: function (w, l) { var ow = wave, ol = level; wave = w; level = l; cfg(); var r = { quota: quota, cap: cap, mult: mult, gap: gap() }; wave = ow; level = ol; return r; },
       rate: function (i) { return jars[i] ? jarRate(jars[i]) : 0; }
