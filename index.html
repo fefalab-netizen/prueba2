@@ -2824,7 +2824,7 @@ var GAME = window.GAME = (function () {
     tijeras:    { n: 'Tijeras',             p: 3, d: 'Poda al instante todas las hojas da\u00f1adas.' },
     neem:       { n: 'Spray de neem',       p: 4, d: 'Toca la pantalla: elimina los bichos alrededor.' },
     trampas:    { n: 'Trampas adhesivas',   p: 4, d: 'Atrapan mosquitos durante 20 s.' },
-    regadera:   { n: 'Regadera autom\u00e1tica', p: 4, d: 'Toca una planta: su agua queda en verde toda la oleada.' },
+    regadera:   { n: 'Regadera autom\u00e1tica', p: 2, d: 'Toca una planta: su agua queda en verde todas las oleadas del nivel.' },
     mariquitas: { n: 'Mariquitas',          p: 4, d: 'Se comen pulgones y \u00e1caros durante 15 s.' },
     lastchance:{ n: 'Last Chance',         p: 3, d: 'Toca una planta: recupera 20% de salud.' }
   };
@@ -3130,7 +3130,7 @@ function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; 
       j.good = false; j.bad = false;
     });
     if (waveHits === 0 && !dbg.legacy) { coins += 1; waveCoins = 1; pop(W / 2, L.top + 150, '\u00a1Oleada perfecta! +1 cup\u00f3n', '#fff3a0', 14); }
-    plants.forEach(function (p) { p.autoW = false; }); armed = null; fx.trap = 0; fx.lady = 0;
+    armed = null; fx.trap = 0; fx.lady = 0;
     brk = { from: os, to: plants.length ? plants[0].stage : 0, kills: waveKills, hits: waveHits, coin: waveCoins };
     if (dry) { dry.dw++; if (dry.dw >= DRYW) finishDry(brk); }
     banner('\u00a1Oleada superada!', STAGES[ns]);
@@ -3588,7 +3588,7 @@ function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; 
     } else if (t === 'regadera') {
       var a2 = alivePlants(); if (!a2.length) { renderTray(); return; }
       a2.sort(function (p, q) { return Math.abs(p.x - x) - Math.abs(q.x - x); }); var pl = a2[0];
-      pl.autoW = true; if (pl.water < 22) pl.water = 42; pop(pl.x, ptop(pl) - 8, 'Riego autom\u00e1tico: toda la oleada', '#49a7ff', 13);
+      pl.autoW = true; if (pl.water < 22) pl.water = 42; pop(pl.x, ptop(pl) - 8, 'Riego autom\u00e1tico: todo el nivel', '#49a7ff', 13);
     } else if (t === 'lastchance') {
       var a3 = alivePlants(); if (!a3.length) { renderTray(); return; }
       a3.sort(function (p, q) { return Math.abs(p.x - x) - Math.abs(q.x - x); }); var pl = a3[0];
