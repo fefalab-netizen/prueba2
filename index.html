@@ -2821,8 +2821,8 @@ var GAME = window.GAME = (function () {
   };
   /* Club economy: cupones de mejora only come from handing cured jars to the club (+1 for a perfect wave). Consumables cost 3-4 (v6 sim: a level pays about 5 / 9 / 12 cupones at levels 2 / 3 / 4, so ~1-3 tools per level; upgrades 8-40 need saving up). Price = grams x quality factor (x1.3 purple) / 9: typical jar about 5-7 coins at level 1, 9-12 at level 2, 12-18 at level 3+. */
   var TOOLS = {
-    tijeras:    { n: 'Tijeras',             p: 3, d: 'Poda al instante todas las hojas da\u00f1adas.' },
-    neem:       { n: 'Spray de neem',       p: 4, d: 'Toca la pantalla: elimina los bichos alrededor.' },
+    tijeras:    { n: 'Tijeras',             p: 2, d: 'Poda hojas dañadas y evita oídio durante todo el nivel.' },
+    neem:       { n: 'Spray de neem',       p: 4, d: '3 usos. Cada uso deja una zona que los bichos evitan.' },
     trampas:    { n: 'Trampas adhesivas',   p: 4, d: 'Atrapan mosquitos durante 20 s.' },
     regadera:   { n: 'Regadera autom\u00e1tica', p: 2, d: 'Toca una planta: su agua queda en verde todas las oleadas del nivel.' },
     mariquitas: { n: 'Mariquitas',          p: 4, d: 'Se comen pulgones y \u00e1caros durante 15 s.' },
@@ -2852,7 +2852,7 @@ var GAME = window.GAME = (function () {
   var best = +LS.get(K.best) || 0, bestLvl = +LS.get(K.lvl) || 0;
   var diff = DIFFS[LS.get(K.diff)] ? LS.get(K.diff) : 'normal';
   var recs = (function () { try { return JSON.parse(LS.get(K.recs) || '{}') || {}; } catch (e) { return {}; } })();
-  var coins = 0, inv = {}, up = {}, armed = null, fx = { trap: 0, lady: 0, tt: 0, lt: 0, caught: 0 }, clubBack = 'break', clubTab = 'sell', clubMsg = '', sumData = null;
+  var coins = 0, inv = {}, up = {}, armed = null, neemUses = 0, neemZones = [], noMildew = false, fx = { trap: 0, lady: 0, tt: 0, lt: 0, caught: 0 }, clubBack = 'break', clubTab = 'sell', clubMsg = '', sumData = null;
   var waveHits = 0, waveKills = 0, waveCoins = 0, brk = null, trayEl = null, trayCache = '';
   function UL(k) { return up[k] || 0; }
   function maxJ() { return 3 + UL('estante'); }
@@ -3057,7 +3057,7 @@ function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; 
   function mkJar(o) { return { id: ++uid, purple: !!o.purple, strain: o.strain || (o.purple ? PURPLES : STRAINS)[Math.floor(Math.random() * (o.purple ? PURPLES : STRAINS).length)], nugs: o.nugs || 0, grams: o.grams || 0, q: o.q == null ? 80 : o.q, hum: o.hum == null ? 30 : o.hum, age: o.age || 0, cw: o.cw || 0, cb: o.cb || 0, dq: o.dq || 0, good: false, bad: false, lidT: 0, bob: 0, born: gt, x: 0, moldT: 0 }; }
   function startLevel(n) {
     if (!sprReady()) { setTimeout(function () { if (isOpen) startLevel(n); }, 80); return; }
-    hideCard(); paused = false; hudEl.classList.remove('paused'); armed = null; fx.trap = fx.lady = 0;
+    hideCard(); paused = false; hudEl.classList.remove('paused'); armed = null; fx.trap = fx.lady = 0; noMildew = false; neemZones = []; neemUses = 0;
     level = n; waves = n === 1 ? 4 : 5; wave = 0; levelScore0 = score; levelKills = 0; newJar = null;
     if (dry) tip('dry', 'Secadero: durante 2 oleadas toca el mini fan y el deshumidificador cuando su medidor est\u00e9 en verde. Si fallas, baja la calidad.');
     var np = Math.min(n, 4); plants = [];
@@ -3371,7 +3371,7 @@ function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; 
   function spawn(type) {
     type = type || pickType();
     var pl = null;
-    if (type === 'mildew') { pl = pickPlant(W / 2, 0); if (!pl) return; addPest('mildew', 0, 0, pl); spawned++; return; }
+    if (type === 'mildew') { if (noMildew) return; pl = pickPlant(W / 2, 0); if (!pl) return; addPest('mildew', 0, 0, pl); spawned++; return; }
     var e = edge(type); pl = pickPlant(e[0], e[1]); if (!pl) return;
     if (type === 'aphid') { var pt = Math.floor(Math.random() * 999); for (var i = 0; i < 3; i++) addPest('aphid', e[0] + rnd(-16, 16), e[1] + rnd(-16, 16), pl, pt + i * 3); spawned += 3; }
     else { addPest(type, e[0], e[1], pl); spawned++; }
@@ -3479,6 +3479,16 @@ function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; 
   function jarRate(j) { return 3.2 * Math.pow(0.85, j.age) * (1 - 0.15 * UL('boveda')); }
   function stepPest(p, dt) {
     var T = TYPES[p.type]; p.age += dt;
+    /* neem zones: pests turn away */
+    for (var zi = 0; zi < neemZones.length; zi++) {
+      var z = neemZones[zi];
+      var d = Math.hypot(p.x - z.x, p.y - z.y);
+      if (d < z.r && d > 1) {
+        var push = (z.r - d) * 1.8;
+        p.x += (p.x - z.x) / d * push * dt * 4;
+        p.y += (p.y - z.y) / d * push * dt * 4;
+      }
+    }
     var pl = p.tp;
     if (!pl || !pl.alive || pl.harvested) { pl = pickPlant(p.x, p.y); if (!pl) { gone(p); return; } p.tp = pl; p.att = p.type === 'mildew'; if (p.type === 'mildew') { gone(p); return; } }
     var tg = plantPt(pl, p.pt), dmg = (peaceful || st !== 'play') ? 0 : T.dps * DMG() * (dbg.legacy ? 1 : dbg.feed) * (1 + 0.1 * (level - 1)) * dt;
@@ -3572,7 +3582,7 @@ function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; 
       kick(); return true;
     }
     consume(t);
-    if (t === 'tijeras') { var n = 0; plants.forEach(function (p) { if (!p.alive) return; p.leaves.slice().forEach(function (l) { trim([p, l, leafPos(p, l)]); n++; }); }); pop(W / 2, L.top + 120, n ? 'Tijeras: ' + n + ' hojas podadas' : 'Tijeras: nada que podar', '#ffffff', 14); }
+    if (t === 'tijeras') { var n = 0; plants.forEach(function (p) { if (!p.alive) return; p.leaves.slice().forEach(function (l) { trim([p, l, leafPos(p, l)]); n++; }); }); noMildew = true; pop(W / 2, L.top + 120, (n ? 'Tijeras: ' + n + ' hojas' : 'Tijeras') + ' · sin oídio este nivel', '#ffffff', 14); }
     if (t === 'trampas') { fx.trap = 20; fx.tt = 0; pop(W / 2, L.top + 120, 'Trampas adhesivas: 20 s', '#f2d33b', 14); }
     if (t === 'mariquitas') { fx.lady = 15; fx.lt = 0.3; pop(W / 2, L.top + 120, '\u00a1Mariquitas! 15 s', '#ff5a4a', 14); }
     kick(); return true;
@@ -3580,11 +3590,14 @@ function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; 
   function applyArmed(x, y) {
     var t = armed; armed = null;
     if (t === 'neem') {
+      neemUses = (neemUses || 3) - 1;
+      neemZones.push({ x: x, y: y, r: 70, life: 999 });
       var hit = pests.filter(function (p) { return Math.hypot(p.x - x, p.y - y) < 95; });
       hit.forEach(function (p) { squish(p, true); });
       for (var i = 0; i < (calm() ? 8 : 26); i++) { var a = rnd(0, 6.28), v = rnd(30, 160); parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 0, t: 0, life: rnd(0.4, 0.8), c: i % 2 ? 'rgba(196,240,46,.8)' : 'rgba(255,255,255,.7)', z: rnd(5, 10), puff: 1 }); }
-      parts.push({ x: x, y: y, vx: 0, vy: 0, t: 0, life: 0.45, ring: 1, c: '#c4f02e', z: 8, R: 95 });
-      pop(x, y - 30, 'Neem: ' + hit.length + ' bichos', '#c4f02e', 14);
+      pop(x, y - 30, 'Neem ' + (3 - neemUses) + '/3', '#c4f02e', 14);
+      if (neemUses > 0) armed = 'neem'; else consume(t);
+      renderTray(); return;
     } else if (t === 'regadera') {
       var a2 = alivePlants(); if (!a2.length) { renderTray(); return; }
       a2.sort(function (p, q) { return Math.abs(p.x - x) - Math.abs(q.x - x); }); var pl = a2[0];
@@ -3640,6 +3653,12 @@ function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; 
     }
     if (st === 'harvest') { swipe = { x: x, y: y }; cutAt(x, y, x, y); }
     var bestP = null, bd = 1e9;
+    neemZones.forEach(function (z) {
+      ctx.globalAlpha = 0.18; ctx.fillStyle = '#c4f02e';
+      ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, 7); ctx.fill();
+      ctx.globalAlpha = 0.35; ctx.strokeStyle = '#c4f02e'; ctx.lineWidth = 2;
+      ctx.stroke(); ctx.globalAlpha = 1;
+    });
     pests.forEach(function (p) { var r = Math.max(26, 16 * p.s * 0.75), d = Math.hypot(p.x - x, p.y - y); if (d < r && d < bd) { bd = d; bestP = p; } });
     if (bestP) squish(bestP);
   }
