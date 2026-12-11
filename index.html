@@ -2853,7 +2853,7 @@ var GAME = window.GAME = (function () {
   var diff = DIFFS[LS.get(K.diff)] ? LS.get(K.diff) : 'normal';
   var recs = (function () { try { return JSON.parse(LS.get(K.recs) || '{}') || {}; } catch (e) { return {}; } })();
   var coins = 0, inv = {}, up = {}, armed = null, neemUses = 0, neemZones = [], noMildew = false, fx = { trap: 0, lady: 0, tt: 0, lt: 0, caught: 0 }, clubBack = 'break', clubTab = 'sell', clubMsg = '', sumData = null;
-  var waveHits = 0, waveKills = 0, waveCoins = 0, brk = null, trayEl = null, trayCache = '';
+  var waveHits = 0, waveKills = 0, waveCoins = 0, brk = null, harvestNugs = 0, harvestGrams = 0, trayEl = null, trayCache = '';
   function UL(k) { return up[k] || 0; }
   function maxJ() { return 3 + UL('estante'); }
   function D() { return dbg.legacy ? DIFFS.dificil : DIFFS[diff]; }
@@ -2982,7 +2982,7 @@ var GAME = window.GAME = (function () {
     scroll0 = window.scrollY || 0; ovf0 = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
     isOpen = true; window.GAME_ON = true; root.classList.add('open'); fxNotify();
-    paused = false; st = 'start'; plants = []; pests = []; parts = []; pops = []; nugs = []; newJar = null; dry = null;
+    paused = false; st = 'start'; plants = []; pests = []; parts = []; pops = []; nugs = []; newJar = null; dry = null; harvestNugs = 0; harvestGrams = 0;
     var s = loadSave(); jars = []; level = s ? s.level : 1;
     layout(); showStart(); render(); renderTray();
   }
@@ -3193,6 +3193,8 @@ function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; 
     var rate = jarAvg == null ? avgHp : avgHp * 0.6 + jarAvg * 0.4, stars = rate >= 85 ? 3 : rate >= 60 ? 2 : 1;
     jars.forEach(function (j) { j.age++; });
     var nj = dry || { grams: 0, nugs: 0, q: 0, strain: '' };
+    nj.nugs = harvestNugs || (dry ? dry.nugs : 0) + waiting.length;
+    nj.grams = harvestGrams || Math.round((dry ? dry.grams : 0) + waiting.reduce(function (a, w) { return a + (w.g || 0); }, 0));
     bests();
     saveProgress();
     sumData = { stars: stars, nj: { grams: nj.grams, nugs: nj.nugs, q: nj.q, strain: nj.strain, purple: nj.purple }, jarAvg: jarAvg, old: old.length, killPts: killPts, plantB: plantB, jarB: jarB };
@@ -3203,7 +3205,7 @@ function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; 
     var d = sumData, stars = d.stars, nj = d.nj, jarAvg = d.jarAvg, killPts = d.killPts, plantB = d.plantB, jarB = d.jarB, old = { length: d.old };
     card('<div class="gm-stars" aria-label="' + stars + ' de 3 estrellas">' + '\u2605\u2605\u2605'.slice(0, stars) + '<span>' + '\u2605\u2605\u2605'.slice(0, 3 - stars) + '</span></div><h2>Nivel ' + level + ' completado</h2>' +
       '<p class="gm-sub">Al secadero: ' + nj.strain + (nj.purple ? ' \u00b7 p\u00farpura \u2605' : '') + ' \u00b7 2 oleadas</p><div class="gm-sum">' +
-      '<div><span>Cosechado</span><b>' + nj.grams + ' g</b><small>' + nj.nugs + ' cogollos</small></div>' +
+      '<div><span>Cosechado</span><b>' + Math.round(nj.grams) + ' g</b><small>' + nj.nugs + ' cogollos</small></div>' +
       '<div><span>Calidad base</span><b>' + Math.round(nj.q) + '%</b><small>secado y curado la cambian</small></div>' +
       '<div><span>Frascos curando</span><b>' + (jarAvg == null ? '\u2013' : Math.round(jarAvg) + '%') + '</b><small>' + old.length + ' en la estanter\u00eda</small></div></div>' +
       '<div class="gm-pts"><div><span>Bichos</span><b>' + killPts + '</b></div><div><span>Salud de las plantas</span><b>+' + plantB + '</b></div><div><span>Calidad de los frascos</span><b>+' + jarB + '</b></div><div class="tot"><span>Total</span><b>' + score + '</b></div></div>' +
@@ -3428,7 +3430,7 @@ function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; 
     nugs = nugs.filter(function (n) {
       if (n.delay > 0) { n.delay -= dt; return true; }
       n.t += dt / 0.65; if (n.t < 1) return true;
-      var j = n.tgt; j.nugs = (j.nugs || 0) + 1; j.grams = Math.round(((j.grams || 0) + n.g) * 10) / 10; j.qs = (j.qs || 0) + (n.q || 80); j.qn = (j.qn || 0) + 1; j.q = Math.round(j.qs / j.qn); j.purple = !!n.pur; j.bob = 0.25; return false;
+      var j = n.tgt; j.nugs = (j.nugs || 0) + 1; j.grams = Math.round((j.grams || 0) + n.g); j.qs = (j.qs || 0) + (n.q || 80); j.qn = (j.qn || 0) + 1; j.q = Math.round(j.qs / j.qn); j.purple = !!n.pur; j.bob = 0.25; return false;
     });
     parts = parts.filter(function (q) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += (q.g || 0) * dt; return q.t < q.life; });
     pops = pops.filter(function (q) { q.t += dt; return q.t < 1; });
@@ -3490,7 +3492,7 @@ function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; 
       var w = waiting.shift();
       if (!dry) dry = mkDry({ q: w.q, nugs: 0, grams: 0, purple: w.pur });
       if (w.pur !== !!dry.purple && dry.nugs) { waiting.unshift(w); break; }
-      dry.purple = w.pur; dry.qs = (dry.qs || 0) + w.q; dry.qn = (dry.qn || 0) + 1; dry.q = Math.round(dry.qs / dry.qn); dry.nugs++; dry.grams = (dry.grams || 0) + w.g; moved++;
+      dry.purple = w.pur; dry.qs = (dry.qs || 0) + w.q; dry.qn = (dry.qn || 0) + 1; dry.q = Math.round(dry.qs / dry.qn); dry.nugs++; dry.grams = Math.round((dry.grams || 0) + w.g); moved++;
     }
   }
   function jarRate(j) { return 3.2 * Math.pow(0.85, j.age) * (1 - 0.15 * UL('boveda')); }
@@ -3697,7 +3699,8 @@ function newGame() { score = 0; kills = 0; jars = []; dry = null; waiting = []; 
     p.harvested = true; p.cutT = 0;
     var n = Math.round(3 + 9 * p.hp / 100), pur = p.strain === 'C';
     var baseQ = Math.min(100, 40 + 0.45 * p.hp + (pur ? 4 : 0) + UL('luz'));
-    var gPer = (2.6 + Math.random() * 1.6) * (0.6 + 0.4 * p.hp / 100) * (pur ? 1.35 : 1) * (1 + 0.08 * UL('luz'));
+    var gPer = Math.round((2.6 + Math.random() * 1.6) * (0.6 + 0.4 * p.hp / 100) * (pur ? 1.35 : 1) * (1 + 0.08 * UL('luz')));
+    harvestNugs += n; harvestGrams += gPer * n;
     var cap = DRY_CAP * numDry();
     var room = dry ? (dry.nugs || 0) : 0;
     var can = Math.max(0, cap - room);
